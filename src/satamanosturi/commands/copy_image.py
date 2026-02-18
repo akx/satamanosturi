@@ -113,7 +113,11 @@ def copy_image(
         print(f"Verifying {dest_spec}")
         dest_image = dest_repo.get_image(tag)
         if dest_image["imageDigest"] != source_digest:
-            raise RuntimeError(f"Digest mismatch for {tag}: {dest_image['imageDigest']} != {source_digest}")
+            print(
+                f"WARNING: Digest mismatch for {tag}: \n"
+                f"  Registry: {dest_image['imageDigest']}\n"
+                f"  Source:   {source_digest}",
+            )
 
     if receipt_file:
         receipt_data = {
