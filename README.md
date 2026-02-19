@@ -2,7 +2,7 @@
 
 Satamanosturi (Finnish for "harbor crane") is a tool to copy Docker images from one place to another.
 
-Initially, ECR-to-ECR copies are supported, and unfortunately only with the help of a local Docker daemon.
+Initially, ECR-to-ECR copies are supported, and unfortunately only with the help of Skopeo.
 
 ## Usage example
 
@@ -15,4 +15,4 @@ would copy the latest image in the ECR `first-repo` repository tagged with `late
 `other-repo:latest`, and also copy all tags from the source image to the destination image,
 except the `latest-master` tag.
 
-You can add `--dry-run` to skip the actual pushing.s
+You can add `--dry-run` to skip the actual pushing.

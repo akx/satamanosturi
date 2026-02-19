@@ -4,9 +4,9 @@ import json
 
 import click
 
-from satamanosturi.docker import get_docker_client, pull_image, push_image
 from satamanosturi.images import find_latest_image_with_tag
 from satamanosturi.repos import get_repo
+from satamanosturi.skopeo import DEFAULT_PLATFORM, Platform, skopeo_copy, skopeo_inspect
 
 
 @click.command()
@@ -56,6 +56,13 @@ from satamanosturi.repos import get_repo
     type=click.File("w"),
     help="Write a receipt JSON file with the details of the copied image",
 )
+@click.option(
+    "--platform",
+    "platform_str",
+    default=str(DEFAULT_PLATFORM),
+    envvar="DOCKER_DEFAULT_PLATFORM",
+    help="Platform for image inspection (os/arch[/variant])",
+)
 def copy_image(
     *,
     source_repo_spec: str,
@@ -67,14 +74,12 @@ def copy_image(
     dry_run: bool = False,
     confirm: bool = False,
     receipt_file=None,
+    platform_str: str,
 ):
-    try:
-        dkr = get_docker_client()
-    except Exception as e:
-        raise click.ClickException(f"Failed to connect to Docker: {e}") from e
+    platform = Platform.parse(platform_str)
     source_repo = get_repo(source_repo_spec)
     dest_repo = get_repo(dest_repo_spec)
-    source_repo.login(dkr)
+    src_creds = source_repo.get_credentials()
     images = source_repo.get_images()
     source_image = find_latest_image_with_tag(images, tag=source_tag)
     if not source_image:
@@ -90,27 +95,24 @@ def copy_image(
         raise click.ClickException("No destination tags specified.")
 
     source_digest = source_image["imageDigest"]
-    image = pull_image(dkr, source_repo, source_tag)
+    source_ref = f"docker://{source_repo.uri}:{source_tag}"
+
+    inspect_data = skopeo_inspect(source_ref, creds=src_creds, platform=platform)
     print(f"Source digest: {source_digest}")
-    print(f"Image ID:      {image.id}")
-    print(f"Image tags:    {image.tags}")
-    print(f"Labels:        {image.labels}")
+    print(f"Labels:        {inspect_data.get('Labels', {})}")
 
     if confirm and not click.confirm("Continue?"):
         raise click.ClickException("Aborted.")
 
-    dest_repo.login(dkr)
+    dest_creds = dest_repo.get_credentials()
 
     for tag in dest_tags:
-        dest_spec = f"{dest_repo.uri}:{tag}"
-        print(f"Tagging as {dest_spec}")
-        image.tag(dest_repo.uri, tag)
+        dest_ref = f"docker://{dest_repo.uri}:{tag}"
         if dry_run:
-            print(f"Would push {dest_spec}")
+            print(f"Would copy {source_ref} -> {dest_ref}")
             continue
-        print(f"Pushing {dest_spec}")
-        push_image(dkr, dest_repo, tag)
-        print(f"Verifying {dest_spec}")
+        skopeo_copy(source_ref, dest_ref, src_creds=src_creds, dest_creds=dest_creds)
+        print(f"Verifying {dest_ref}")
         dest_image = dest_repo.get_image(tag)
         if dest_image["imageDigest"] != source_digest:
             print(
@@ -131,9 +133,9 @@ def copy_image(
                 "tags": list(dest_tags),
             },
             "image": {
-                "id": image.id,
-                "tags": image.tags,
-                "labels": image.labels,
-            }
+                "id": inspect_data.get("Digest", ""),
+                "tags": inspect_data.get("RepoTags", []),
+                "labels": inspect_data.get("Labels", {}),
+            },
         }
         json.dump(receipt_data, receipt_file, ensure_ascii=False, indent=2, sort_keys=True)
