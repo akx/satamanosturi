@@ -9,14 +9,11 @@ from mypy_boto3_ecr import ECRClient
 class Repo:
     uri: str
 
-    def get_images(self) -> list[dict]:
-        ...
+    def get_images(self) -> list[dict]: ...
 
-    def get_image(self, tag: str) -> dict:
-        ...
+    def get_image(self, tag: str) -> dict: ...
 
-    def get_credentials(self) -> tuple[str, str] | None:
-        ...
+    def get_credentials(self) -> tuple[str, str] | None: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -32,9 +29,7 @@ class ECRRepo(Repo):
     def info(self) -> dict:
         return self.ecr.describe_repositories(
             repositoryNames=[self.name],
-        )[
-            "repositories"
-        ][0]
+        )["repositories"][0]
 
     def get_images(self) -> list[dict]:
         kwargs = {
@@ -58,9 +53,7 @@ class ECRRepo(Repo):
         return self.ecr.describe_images(
             repositoryName=self.name,
             imageIds=[{"imageTag": tag}],
-        )[
-            "imageDetails"
-        ][0]
+        )["imageDetails"][0]
 
     def get_credentials(self) -> tuple[str, str]:
         resp = self.ecr.get_authorization_token()
